@@ -10,6 +10,11 @@ services:
     build: ./data
     container_name: mcap-lake-log-download
     profiles: ["download"]
+    # These variables are exported solely by the
+    # `download-logs` recipe in the justfile.
+    # If you run this using raw docker-compose you need to
+    # manually export the env variables beforehand
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
 
     volumes:
       - ./data/raw:/app/data/raw
