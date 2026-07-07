@@ -119,6 +119,7 @@ services:
       AWS_REGION: *region
       AWS_ENDPOINT_URL: *endpoint
       PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ./ulog_conversion:/app
       - ulog-venv:/app/.venv
