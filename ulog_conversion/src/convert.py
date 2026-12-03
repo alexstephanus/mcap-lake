@@ -320,10 +320,6 @@ def convert_ulog_to_mcap(input_path: str, output_path: str):
         mcap_writer.finish()
 
 def convert_and_measure(ulg_path: str, mcap_path: str) -> FileConvertResult:
-    """Convert a local .ulg to a local .mcap, timing the conversion and measuring
-    both file sizes. Returns a "converted" FileConvertResult; skip logic (and any
-    object transfer) is the caller's concern.
-    """
     start = time.perf_counter()
     convert_ulog_to_mcap(ulg_path, mcap_path)
     transform_seconds = time.perf_counter() - start

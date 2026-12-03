@@ -19,9 +19,40 @@ services:
     volumes:
       - ./data/raw:/app/data/raw
 
+  # NATS + JetStream: the durable event bus MinIO publishes bucket
+  # notifications to, and the workers consume from.
+  nats:
+    image: nats:latest
+    container_name: mcap-lake-nats
+    # -js enables JetStream (durable streams), -sd sets its store dir,
+    # -m exposes the HTTP monitoring endpoint on 8222 for debugging.
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - nats-data:/data
+
+  # The JetStream stream has to exist before MinIO starts -- publish fails
+  # unless a stream is already capturing the subject.
+  nats-init:
+    image: natsio/nats-box:latest
+    container_name: mcap-lake-nats-init
+    depends_on:
+      nats:
+        condition: service_started
+    entrypoint: >
+      /bin/sh -c "
+      until nats -s nats://nats:4222 stream ls >/dev/null 2>&1; do echo 'waiting for nats jetstream...'; sleep 1; done;
+      nats -s nats://nats:4222 stream info MINIO_EVENTS >/dev/null 2>&1 || nats -s nats://nats:4222 stream add MINIO_EVENTS --subjects 'minio.>' --storage file --retention limits --max-age 24h --defaults;
+      "
+
   minio:
     image: minio/minio:latest
     container_name: mcap-lake-minio
+    depends_on:
+      nats-init:
+        condition: service_completed_successfully
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -29,6 +60,16 @@ services:
       MINIO_ROOT_USER: *user
       MINIO_ROOT_PASSWORD: *pass
       MINIO_DOMAIN: minio
+      # Target IDs (ULOG/MCAP) become the ARN names:
+      # arn:minio:sqs::ULOG:nats and arn:minio:sqs::MCAP:nats.
+      MINIO_NOTIFY_NATS_ENABLE_ULOG: "on"
+      MINIO_NOTIFY_NATS_ADDRESS_ULOG: "nats:4222"
+      MINIO_NOTIFY_NATS_SUBJECT_ULOG: "minio.ulog.created"
+      MINIO_NOTIFY_NATS_JETSTREAM_ULOG: "on"
+      MINIO_NOTIFY_NATS_ENABLE_MCAP: "on"
+      MINIO_NOTIFY_NATS_ADDRESS_MCAP: "nats:4222"
+      MINIO_NOTIFY_NATS_SUBJECT_MCAP: "minio.mcap.created"
+      MINIO_NOTIFY_NATS_JETSTREAM_MCAP: "on"
     command: server /data --console-address ":9001"
     volumes:
       - minio-data:/data
@@ -51,6 +92,10 @@ services:
       MC_USER: *user
       MC_PASS: *pass
       MC_ENDPOINT: *endpoint
+      # Batch mode seeds the ulog bucket from data/raw all at once. Worker mode sets
+      # this false (see `just run-worker`) so the bucket starts empty and `just feed`
+      # can trickle files in to exercise the notification path.
+      SEED_ON_INIT: "${SEED_ON_INIT:-true}"
     volumes:
       - type: bind
         source: ./data/raw
@@ -65,13 +110,14 @@ services:
       mc mb --ignore-existing local/ulog &&
       mc mb --ignore-existing local/mcap &&
       mc anonymous set download local/warehouse &&
-      if [ -n \"$$(ls -A /seed 2>/dev/null)\" ]; then
+      case \"$$(mc event ls local/ulog 2>/dev/null)\" in *ULOG:nats*) ;; *) mc event add local/ulog arn:minio:sqs::ULOG:nats --event put --suffix .ulg ;; esac &&
+      case \"$$(mc event ls local/mcap 2>/dev/null)\" in *MCAP:nats*) ;; *) mc event add local/mcap arn:minio:sqs::MCAP:nats --event put --suffix .mcap ;; esac &&
+      if [ \"$$SEED_ON_INIT\" = true ] && [ -n \"$$(ls -A /seed 2>/dev/null)\" ]; then
         mc mirror /seed/ local/ulog/;
       fi &&
       exit 0;
       "
 
-  
   iceberg-rest-init:
     image: alpine:3.20
     container_name: mcap-lake-iceberg-rest-init
@@ -146,6 +192,84 @@ services:
       ICEBERG_WAREHOUSE: *warehouse
       ICEBERG_NAMESPACE: mcap
 
+  converter-worker:
+    build: ./ulog_conversion
+    container_name: mcap-lake-converter-worker
+    profiles: ["worker"]
+    command: ["-s", "ulog", "-d", "mcap", "-m", "worker"]
+    restart: unless-stopped
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      AWS_ACCESS_KEY_ID: *user
+      AWS_SECRET_ACCESS_KEY: *pass
+      AWS_REGION: *region
+      AWS_ENDPOINT_URL: *endpoint
+      NATS_URL: nats://nats:4222
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./ulog_conversion:/app
+      - ulog-venv:/app/.venv
+    working_dir: /app
+
+  ingest-worker:
+    build: ./mcap_ingest
+    container_name: mcap-lake-ingest-worker
+    profiles: ["worker"]
+    entrypoint: ["ingest-worker"]
+    restart: unless-stopped
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+      iceberg-rest:
+        condition: service_started
+    environment:
+      AWS_ACCESS_KEY_ID: *user
+      AWS_SECRET_ACCESS_KEY: *pass
+      AWS_REGION: *region
+      AWS_ENDPOINT_URL: *endpoint
+      ICEBERG_CATALOG_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: *warehouse
+      ICEBERG_NAMESPACE: mcap
+      NATS_URL: nats://nats:4222
+
+  # This "drips" ULogs into the MinIO bucket one at a time, so you can watch the
+  # worker-mode converter/ingest steps work in real time via notifications 
+  ulog-feed:
+    image: minio/mc:latest
+    profiles: ["worker"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+      ingest-worker:
+        condition: service_started
+      converter-worker:
+        condition: service_started
+    environment:
+      MC_USER: *user
+      MC_PASS: *pass
+      MC_ENDPOINT: *endpoint
+      FEED_DELAY: "${FEED_DELAY:-5}"
+    volumes:
+      - type: bind
+        source: ./data/raw
+        target: /seed
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local $$MC_ENDPOINT $$MC_USER $$MC_PASS &&
+      for f in /seed/*.ulg; do
+      name=$$(basename $$f) &&
+      echo feeding $$name &&
+      mc cp $$f local/ulog/$$name &&
+      sleep $$FEED_DELAY;
+      done
+      "
+
   # Custom docker image to run the init.sql script
   duckdb:
     build: ./warehouse
@@ -163,3 +287,4 @@ volumes:
   minio-data:
   iceberg-rest-data:
   ulog-venv:
+  nats-data:

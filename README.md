@@ -99,7 +99,7 @@ Iceberg's primary downsides are:
    flexibility and lower overall cost can certainly justify the increased operational complexity,
    although it's still a trade-off you should make with eyes wide open.
 
-Telemetry data should generally be write-once, and most of these operational problems simply don't emerge for a demo pipeline.  Hence, Iceberg.
+Telemetry data should generally be write-once, and most of these operational problems simply don't emerge for a demo pipeline of this scale.  Hence, Iceberg.
 
 
 ## Structure, Roadmap, & Limitations
@@ -114,13 +114,9 @@ mcap-lake/
 ```
 
 Roadmap:
-1. The project only runs in batch mode.  I'd like to add a
-worker mode, where rather than simply running a batch ingest and stopping,
-the conversion & ingestion steps stick around as long-running processes and use
-object notifications to convert and ingest new ulogs as soon as they land
-2. I'd like to add an option to the mcap ingest to drop files
-into foxglove as they're being processed, maybe on some sort of programmable trigger.
-3. This is all single-threaded, so only one file is ever being worked on at once.  The pipeline obviously parallelizes across different files, so an option to fan out work to multiple cores would be great.
+1. MCAP ingest is not currently idempotent -- if you try to reingest an MCAP file it will just... do that.  Not ideal by any stretch.
+2. This is all single-threaded, so only one file is ever being worked on at once.  The code could easily parallelize across different files, so an option to fan out work to multiple cores would be great.
+3. I'd like to add an option to the mcap ingest to drop files into foxglove as they're being processed, maybe on some sort of programmable trigger.
 
 
 Non-Goals -- It's important to establish what you _don't_ care about!:
@@ -132,7 +128,7 @@ library to support streaming reads this is locked in.
 Flight logs are typically under 100MB and right now the pipeline only handles a single file at once,
 so this doesn't cause any problems on a normal PC.
 3. The ingest step only handles proto-encoded MCAP files.  This is not expected to change.
-4. Security & credential management.  Since this all runs locally, everything uses admin/password as creds.
+4. Security & credential management.  Since this all runs locally, everything uses admin/password as creds.  Not gonna change.
 
 ## Uninstall
 To remove everything, run `just uninstall` to tear all the docker infrastructure down and then delete this repository.  `just wipe-all` tears down containers, networks, and volumes to run the pipeline from scratch, but it does not touch images or the downloaded ULog files in `data/raw`.

@@ -6,7 +6,6 @@ use bytes::Bytes;
 use object_store::{ObjectStore, path::Path};
 use prost_reflect::{DescriptorPool, DynamicMessage, MessageDescriptor};
 
-
 pub struct DecodedMessage {
     pub topic: String,
     pub log_time: u64,
@@ -27,7 +26,6 @@ pub async fn load_mcap_bytes(store: &dyn ObjectStore, path: &Path) -> Bytes {
         .expect("failed to read mcap body")
 }
 
-
 pub fn register_file_descriptor_set(pool: &mut DescriptorPool, bytes: &[u8]) {
     pool.decode_file_descriptor_set(bytes)
         .expect("failed to decode FileDescriptorSet from mcap schema record");
@@ -37,7 +35,6 @@ pub fn lookup_message(pool: &DescriptorPool, full_name: &str) -> MessageDescript
     pool.get_message_by_name(full_name)
         .unwrap_or_else(|| panic!("message type {full_name} not found in descriptor pool"))
 }
-
 
 pub fn decode_mcap(bytes: &[u8]) -> impl Iterator<Item = DecodedMessage> + '_ {
     let mut pool = DescriptorPool::new();

@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 from dataclasses import dataclass
 
 from convert import (
@@ -9,6 +10,7 @@ from convert import (
     convert_object,
 )
 from storage import ObjectStore
+from worker import run
 
 
 @dataclass
@@ -73,13 +75,17 @@ def main():
     parser.add_argument("-s", "--source-bucket", type=str, required=True)
     parser.add_argument("-d", "--dest-bucket", type=str, required=True)
     parser.add_argument("-o", "--overwrite", action="store_true")
+    parser.add_argument("-m", "--mode", choices=["batch", "worker"], default="batch")
     args = parser.parse_args()
 
-    batch_convert(
-        source_bucket=args.source_bucket,
-        dest_bucket=args.dest_bucket,
-        overwrite=args.overwrite,
-    )
+    if args.mode == "worker":
+        asyncio.run(run(args.source_bucket, args.dest_bucket))
+    else:
+        batch_convert(
+            source_bucket=args.source_bucket,
+            dest_bucket=args.dest_bucket,
+            overwrite=args.overwrite,
+        )
 
 
 if __name__ == "__main__":

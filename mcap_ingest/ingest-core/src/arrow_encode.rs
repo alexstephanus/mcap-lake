@@ -13,15 +13,15 @@ use std::sync::Arc;
 use std::collections::HashMap;
 
 use arrow::array::{
-    Array, ArrayRef, BinaryBuilder, BooleanBuilder, Date32Builder, Float64Builder,
-    Int32Builder, Int64Builder, ListArray, ListBuilder, RecordBatch, StringBuilder,
-    TimestampMicrosecondBuilder, new_null_array,
+    Array, ArrayRef, BinaryBuilder, BooleanBuilder, Date32Builder, Float64Builder, Int32Builder,
+    Int64Builder, ListArray, ListBuilder, RecordBatch, StringBuilder, TimestampMicrosecondBuilder,
+    new_null_array,
 };
 use arrow::datatypes::{DataType, Field, Schema};
 use chrono::NaiveDate;
 use prost_reflect::{FieldDescriptor, Kind, Value};
 
-use crate::arrow_schema::{map_column_name, is_supported_field, proto_field_to_arrow};
+use crate::arrow_schema::{is_supported_field, map_column_name, proto_field_to_arrow};
 
 use crate::topics::{TopicGroup, TopicRow};
 
@@ -73,7 +73,10 @@ pub fn build_record_batch(
             &table_columns,
         );
         if let Ok(arrow_field) = schema.field_with_name(&col) {
-            built.insert(col, build_proto_field(&proto_field, arrow_field, &group.rows));
+            built.insert(
+                col,
+                build_proto_field(&proto_field, arrow_field, &group.rows),
+            );
         }
     }
 
@@ -170,7 +173,6 @@ fn build_proto_field(field: &FieldDescriptor, arrow_field: &Field, rows: &[Topic
         build_scalar_field(field, rows)
     }
 }
-
 
 fn coerce_list_element_field(array: ArrayRef, arrow_field: &Field) -> ArrayRef {
     let DataType::List(target_element) = arrow_field.data_type() else {

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use ingest_core::mcap_reader::{decode_mcap, load_mcap_bytes};
-use prost_reflect::ReflectMessage;
 use ingest_core::storage::{StorageConfig, list_all};
+use prost_reflect::ReflectMessage;
 
 #[tokio::test]
 #[ignore]
