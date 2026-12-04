@@ -23,3 +23,6 @@ target/
 *.swp
 .idea/
 .vscode/
+
+# ---- Perf Analysis ----
+data/profiles

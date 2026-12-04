@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use prost_reflect::{ MessageDescriptor, ReflectMessage };
+use prost_reflect::{MessageDescriptor, ReflectMessage};
 
 use crate::mcap_reader::DecodedMessage;
 
@@ -20,7 +20,7 @@ pub struct TopicGroup {
 pub struct TopicRow {
     pub log_time: u64,
     pub publish_time: u64,
-    pub sequence: u32, 
+    pub sequence: u32,
     pub multi_id: u8,
     pub message: prost_reflect::DynamicMessage,
 }

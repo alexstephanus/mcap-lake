@@ -5,10 +5,10 @@
 //! 4. Parquet write
 //! 5. Iceberg commit
 
-
 pub mod arrow_encode;
 pub mod arrow_schema;
 pub mod iceberg_commit;
+pub mod ingest;
 pub mod mcap_reader;
 pub mod parquet;
 pub mod storage;

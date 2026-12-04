@@ -42,9 +42,9 @@ pub fn mcap_id_from_path(path: &Path) -> String {
 /// anchor for the table's absolute timestamps and the partition key — see `arrow_encode`.
 pub fn log_date_from_path(path: &Path) -> NaiveDate {
     let filename = path.filename().expect("mcap path has no filename");
-    let prefix = filename
-        .get(..10)
-        .unwrap_or_else(|| panic!("mcap filename '{filename}' is too short for a YYYY-MM-DD prefix"));
+    let prefix = filename.get(..10).unwrap_or_else(|| {
+        panic!("mcap filename '{filename}' is too short for a YYYY-MM-DD prefix")
+    });
     NaiveDate::parse_from_str(prefix, "%Y-%m-%d")
         .unwrap_or_else(|e| panic!("mcap filename '{filename}' has no valid date prefix: {e}"))
 }

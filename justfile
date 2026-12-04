@@ -56,13 +56,40 @@ test-ulog:
 test-ingest:
     cargo test --manifest-path mcap_ingest/Cargo.toml
 
-test: test-ulog test-ingest
+# Formatting + type check for the mcap ingest workspace (ingest-core, ingest-batch, ingest-worker).
+check-ingest:
+    cargo fmt --manifest-path mcap_ingest/Cargo.toml --all --check
+    cargo check --manifest-path mcap_ingest/Cargo.toml --workspace
+
+fmt-ingest:
+    cargo fmt --manifest-path mcap_ingest/Cargo.toml --all
+
+test: check-ingest test-ulog test-ingest
 
 # Download logs into data/raw. To respect DroneCode's servers, it will only download up to 25 logs.
 download-logs:
     mkdir -p data/raw
     HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose --profile download run --build --rm ulog-download
 
+# Trickles ulog files into the ulog bucket one at a time (for worker-mode demo), so the
+# converter/ingest workers process arrivals via notifications instead of all at once.
+# DELAY is seconds between uploads. Requires infra (and the workers) to already be up.
+feed delay="5":
+    FEED_DELAY={{delay}} docker compose --profile worker up -d ulog-feed
+
+# View the logs for the feed, ingest-worker, and converter-worker containers
+attach-worker:
+    docker compose logs -f converter-worker ingest-worker ulog-feed
+
+# Runs the worker pipeline end-to-end: downloads .ulgs, stands up infra + the long-running
+# workers with an EMPTY ulog bucket (SEED_ON_INIT=false), then trickles the files in so you
+# can watch them flow through conversion + ingestion. DELAY = seconds between feeds.
+# Tip: start from a clean lake (`just wipe-all`) for a true from-scratch trickle.
+run-worker delay="5": download-logs
+    SEED_ON_INIT=false docker compose --profile worker up -d --build converter-worker ingest-worker
+    just feed {{delay}}
+    @echo "workers are running — follow them with 'just attach-worker'"
+
 # Runs the pipeline end-to-end.  Downloads .ulgs if necessary, converts to mcap,
-# ingests mcap into iceberg, starts an interactive query session 
+# ingests mcap into iceberg, starts an interactive query session
 run: download-logs batch query

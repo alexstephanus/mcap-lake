@@ -16,7 +16,10 @@ pub fn build_arrow_schema(descriptor: &MessageDescriptor) -> Schema {
     }
 
     let mut next_id = 1;
-    let fields: Vec<Field> = fields.iter().map(|f| add_field_id(f, &mut next_id)).collect();
+    let fields: Vec<Field> = fields
+        .iter()
+        .map(|f| add_field_id(f, &mut next_id))
+        .collect();
     Schema::new(fields)
 }
 
@@ -120,10 +123,16 @@ pub fn map_column_name(
 fn proto_kind_to_scalar_type(kind: &Kind) -> DataType {
     match kind {
         Kind::Double | Kind::Float => DataType::Float64,
-        Kind::Int32 | Kind::Sint32 | Kind::Sfixed32
-        | Kind::Int64 | Kind::Sint64 | Kind::Sfixed64
-        | Kind::Uint32 | Kind::Fixed32
-        | Kind::Uint64 | Kind::Fixed64 => DataType::Int64,
+        Kind::Int32
+        | Kind::Sint32
+        | Kind::Sfixed32
+        | Kind::Int64
+        | Kind::Sint64
+        | Kind::Sfixed64
+        | Kind::Uint32
+        | Kind::Fixed32
+        | Kind::Uint64
+        | Kind::Fixed64 => DataType::Int64,
         Kind::Bool => DataType::Boolean,
         Kind::String => DataType::Utf8,
         Kind::Bytes => DataType::Binary,
@@ -153,8 +162,14 @@ mod tests {
         let proto_side = DataType::List(Arc::new(Field::new("item", DataType::Int64, true)));
         let table_side = DataType::List(Arc::new(Field::new("element", DataType::Int64, false)));
         assert!(check_type_compatibility(&proto_side, &table_side));
-        assert!(!check_type_compatibility(&DataType::Int64, &DataType::Float64));
-        assert!(!check_type_compatibility(&list_of(DataType::Int64), &list_of(DataType::Float64)));
+        assert!(!check_type_compatibility(
+            &DataType::Int64,
+            &DataType::Float64
+        ));
+        assert!(!check_type_compatibility(
+            &list_of(DataType::Int64),
+            &list_of(DataType::Float64)
+        ));
     }
 
     #[test]

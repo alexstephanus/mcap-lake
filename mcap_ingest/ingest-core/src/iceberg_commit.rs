@@ -30,12 +30,10 @@ use prost_reflect::FieldDescriptor;
 
 use crate::arrow_encode::{build_record_batch, date_to_days};
 use crate::arrow_schema::{
-    build_arrow_schema, map_column_name, is_supported_field, proto_field_to_arrow,
-    add_field_id,
+    add_field_id, build_arrow_schema, is_supported_field, map_column_name, proto_field_to_arrow,
 };
 use crate::parquet::sorted_parquet_props;
 use crate::topics::TopicGroup;
-
 
 #[derive(Default)]
 pub struct CommitStats {
@@ -61,7 +59,8 @@ pub async fn commit_mcap(
 ) -> CommitStats {
     let mut mcap_commit_stats = CommitStats::default();
     for (_base, group) in groups {
-        let topic_commit_stats = commit_topic_group(catalog, namespace, mcap_id, log_date, group).await;
+        let topic_commit_stats =
+            commit_topic_group(catalog, namespace, mcap_id, log_date, group).await;
         mcap_commit_stats.add(topic_commit_stats);
     }
     mcap_commit_stats
@@ -85,14 +84,15 @@ pub async fn commit_topic_group(
     let table_ident = TableIdent::new(namespace_ident.clone(), group.base_topic.clone());
 
     let write_start = Instant::now();
-    let unevolved_table = ensure_table_exists(catalog, &namespace_ident, &table_ident, &group).await;
+    let unevolved_table =
+        ensure_table_exists(catalog, &namespace_ident, &table_ident, &group).await;
     let table = evolve_table_schema(catalog, unevolved_table, &group).await;
     let mut write_seconds = write_start.elapsed().as_secs_f64();
 
     let transform_start = Instant::now();
     let table_schema = table.metadata().current_schema().clone();
-    let annotated_arrow_schema = schema_to_arrow_schema(&table_schema)
-        .expect("failed to derive arrow schema from table");
+    let annotated_arrow_schema =
+        schema_to_arrow_schema(&table_schema).expect("failed to derive arrow schema from table");
     let batch = build_record_batch(&annotated_arrow_schema, &group, mcap_id, log_date);
     let transform_seconds = transform_start.elapsed().as_secs_f64();
 
@@ -142,9 +142,8 @@ pub async fn commit_topic_group(
     }
 }
 
-
 /// Updates the Iceberg table's schema to contain all columns in the current TopicGroup.
-/// In the case of a field-type conflict, the new type gets put into a new, type-postfixed column 
+/// In the case of a field-type conflict, the new type gets put into a new, type-postfixed column
 async fn evolve_table_schema(catalog: &RestCatalog, table: Table, group: &TopicGroup) -> Table {
     let table_arrow = schema_to_arrow_schema(table.metadata().current_schema())
         .expect("failed to derive arrow schema from table");
@@ -184,7 +183,10 @@ async fn evolve_table_schema(catalog: &RestCatalog, table: Table, group: &TopicG
                 col,
             );
         }
-        action = action.add_column(AddColumn::optional(col, iceberg_type_for_proto_field(field)));
+        action = action.add_column(AddColumn::optional(
+            col,
+            iceberg_type_for_proto_field(field),
+        ));
     }
     let tx = action.apply(tx).expect("failed to stage schema evolution");
     tx.commit(catalog)
@@ -237,8 +239,8 @@ async fn ensure_table_exists(
     }
 
     let arrow_schema = build_arrow_schema(&group.descriptor);
-    let iceberg_schema = arrow_schema_to_schema(&arrow_schema)
-        .expect("failed to convert schema for table creation");
+    let iceberg_schema =
+        arrow_schema_to_schema(&arrow_schema).expect("failed to convert schema for table creation");
 
     let log_date_field_id = iceberg_schema
         .field_id_by_name("log_date")
